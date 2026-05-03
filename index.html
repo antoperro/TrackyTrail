@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Trail Tracker</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --bg-card: #16213e;
+    --accent: #e94560;
+    --text: #eee;
+    --text-dim: #8892a4;
+    --surface: #0f3460;
+    --grid: #1e3a5f;
+    --green: #4ade80;
+    --blue: #38bdf8;
+    --yellow: #fbbf24;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+  .app { padding: 16px; max-width: 600px; margin: 0 auto; }
+
+  /* Header */
+  .header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .logo {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), #c9184a);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+  }
+  .header h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.5px; }
+  .header small { font-size: 11px; color: var(--text-dim); }
+
+  /* File input */
+  .file-label {
+    display: block; padding: 16px; border: 2px dashed var(--surface);
+    border-radius: 12px; text-align: center; cursor: pointer;
+    margin-bottom: 16px; color: var(--text-dim); font-size: 14px;
+    transition: border-color 0.2s;
+  }
+  .file-label:active, .file-label:hover { border-color: var(--accent); }
+  .file-label input { display: none; }
+  .file-label .loaded { color: var(--text); }
+
+  /* Map */
+  .map-wrap {
+    height: 300px; border-radius: 12px; overflow: hidden;
+    margin-bottom: 16px; border: 1px solid var(--surface); display: none;
+  }
+  .map-wrap.visible { display: block; }
+  #map { width: 100%; height: 100%; }
+
+  /* Stats row */
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .stat {
+    background: var(--surface); border-radius: 10px; padding: 10px 14px;
+    flex: 1 1 90px; min-width: 80px;
+  }
+  .stat-label {
+    font-size: 10px; color: var(--text-dim); text-transform: uppercase;
+    letter-spacing: 0.5px; margin-bottom: 2px;
+  }
+  .stat-value { font-size: 19px; font-weight: 700; }
+  .stat-unit { font-size: 11px; font-weight: 400; margin-left: 2px; color: var(--text-dim); }
+
+  /* Buttons */
+  .actions { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .actions.hidden { display: none; }
+  .btn {
+    flex: 1; min-width: 130px; padding: 14px 16px; border-radius: 10px;
+    border: none; color: #fff; font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: opacity 0.2s; -webkit-appearance: none;
+  }
+  .btn:active { opacity: 0.7; }
+  .btn-profile { background: var(--surface); }
+  .btn-profile.active { background: var(--accent); }
+  .btn-locate { background: var(--blue); }
+  .btn-locate:disabled { opacity: 0.5; }
+
+  /* Error */
+  .error {
+    background: #7f1d1d88; color: #fca5a5; padding: 10px 14px;
+    border-radius: 10px; font-size: 13px; margin-bottom: 12px; display: none;
+  }
+  .error.visible { display: block; }
+
+  /* Position card */
+  .pos-card {
+    background: var(--bg-card); border-radius: 12px; padding: 14px;
+    margin-bottom: 16px; border: 1px solid var(--surface); display: none;
+  }
+  .pos-card.visible { display: block; }
+  .pos-card-title {
+    font-size: 13px; font-weight: 600; color: var(--blue);
+    margin-bottom: 10px; display: flex; align-items: center; gap: 6px;
+  }
+  .off-track { font-size: 11px; font-weight: 400; }
+  .off-track.far { color: var(--yellow); }
+  .off-track.close { color: var(--green); }
+
+  /* Profile */
+  .profile-wrap {
+    background: var(--bg-card); border-radius: 12px;
+    padding: 14px 8px 8px 8px; border: 1px solid var(--surface); display: none;
+  }
+  .profile-wrap.visible { display: block; }
+  .profile-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; padding-left: 6px; }
+  .profile-wrap svg { width: 100%; height: auto; display: block; }
+
+  /* Empty state */
+  .empty { text-align: center; padding: 60px 20px; color: var(--text-dim); font-size: 14px; line-height: 1.7; }
+  .empty .icon { font-size: 40px; margin-bottom: 12px; }
+  .empty .warning {
+    margin-top: 20px; padding: 10px 14px; background: var(--surface);
+    border-radius: 10px; font-size: 12px; color: var(--yellow); display: inline-block;
+  }
+  .empty.hidden { display: none; }
+
+  /* Leaflet overrides */
+  .leaflet-control-zoom { border: none !important; }
+  .leaflet-control-zoom a {
+    background: var(--bg-card) !important; color: var(--text) !important;
+    border: 1px solid var(--surface) !important;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">▲</div>
+    <div>
+      <h1>Trail Tracker</h1>
+      <small>GPX offline navigation</small>
+    </div>
+  </div>
+
+  <!-- File input -->
+  <label class="file-label" id="fileLabel">
+    <span id="fileText">Carica file GPX</span>
+    <input type="file" accept=".gpx" id="fileInput">
+  </label>
+
+  <!-- Map -->
+  <div class="map-wrap" id="mapWrap">
+    <div id="map"></div>
+  </div>
+
+  <!-- Total stats -->
+  <div class="stats" id="totalStats" style="display:none;"></div>
+
+  <!-- Buttons -->
+  <div class="actions hidden" id="actions">
+    <button class="btn btn-profile" id="btnProfile" onclick="toggleProfile()">Profilo altimetrico</button>
+    <button class="btn btn-locate" id="btnLocate" onclick="locate()">📍 Dove sono?</button>
+  </div>
+
+  <!-- Error -->
+  <div class="error" id="geoError"></div>
+
+  <!-- Position card -->
+  <div class="pos-card" id="posCard">
+    <div class="pos-card-title">
+      📍 Posizione sul tracciato
+      <span class="off-track" id="offTrack"></span>
+    </div>
+    <div class="stats" id="posStats"></div>
+  </div>
+
+  <!-- Elevation profile -->
+  <div class="profile-wrap" id="profileWrap">
+    <div class="profile-title">Profilo altimetrico</div>
+    <div id="profileSvg"></div>
+  </div>
+
+  <!-- Empty state -->
+  <div class="empty" id="emptyState">
+    <div class="icon">🥾</div>
+    Carica un file GPX per iniziare.<br>
+    Il tracciato verrà visualizzato sulla mappa<br>
+    con profilo altimetrico e localizzazione GPS.
+    <div class="warning">
+      ⚠️ Le tile della mappa richiedono connessione.<br>
+      GPS e analisi GPX funzionano offline.
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──
+let points = [];
+let map = null;
+let trackLayer = null;
+let userMarker = null;
+let nearestMarker = null;
+let projLine = null;
+let startMarker = null;
+let endMarker = null;
+let nearestIdx = null;
+let profileVisible = false;
+
+// ── Haversine (meters) ──
+function haversine(lat1, lon1, lat2, lon2) {
+  const R = 6371000, toRad = d => d * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// ── Parse GPX ──
+function parseGPX(xml) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xml, 'text/xml');
+  let nodes = doc.querySelectorAll('trkpt');
+  if (!nodes.length) nodes = doc.querySelectorAll('rtept');
+  const pts = [];
+  let cum = 0;
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    const lat = parseFloat(n.getAttribute('lat'));
+    const lon = parseFloat(n.getAttribute('lon'));
+    const eleN = n.querySelector('ele');
+    const ele = eleN ? parseFloat(eleN.textContent) : 0;
+    if (i > 0) cum += haversine(pts[i-1].lat, pts[i-1].lon, lat, lon);
+    pts.push({ lat, lon, ele, dist: cum });
+  }
+  return pts;
+}
+
+// ── Elevation stats ──
+function elevStats(pts, from, to) {
+  let gain = 0, loss = 0;
+  for (let i = Math.max(from, 1); i <= to; i++) {
+    const d = pts[i].ele - pts[i-1].ele;
+    if (d > 0) gain += d; else loss += Math.abs(d);
+  }
+  return { gain: Math.round(gain), loss: Math.round(loss) };
+}
+
+// ── Nearest point ──
+function findNearest(pts, lat, lon) {
+  let min = Infinity, idx = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const d = haversine(lat, lon, pts[i].lat, pts[i].lon);
+    if (d < min) { min = d; idx = i; }
+  }
+  return { index: idx, distance: Math.round(min) };
+}
+
+// ── Format km ──
+const fmtKm = m => (m / 1000).toFixed(2);
+
+// ── Build stat HTML ──
+function statHTML(label, value, unit, color) {
+  return `<div class="stat">
+    <div class="stat-label">${label}</div>
+    <div class="stat-value" style="color:${color || 'var(--text)'}">
+      ${value}<span class="stat-unit">${unit || ''}</span>
+    </div>
+  </div>`;
+}
+
+// ── Init map ──
+function initMap() {
+  if (map) return;
+  map = L.map('map', { zoomControl: true, attributionControl: false }).setView([45.5, 10.5], 10);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(map);
+}
+
+// ── Draw track ──
+function drawTrack() {
+  if (!map) initMap();
+  if (trackLayer) map.removeLayer(trackLayer);
+  if (startMarker) map.removeLayer(startMarker);
+  if (endMarker) map.removeLayer(endMarker);
+
+  const ll = points.map(p => [p.lat, p.lon]);
+  trackLayer = L.polyline(ll, { color: '#e94560', weight: 4, opacity: 0.9 }).addTo(map);
+
+  const mkIcon = (color, size) => L.divIcon({
+    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2px solid #fff;"></div>`,
+    iconSize: [size, size], iconAnchor: [size/2, size/2]
+  });
+  startMarker = L.marker(ll[0], { icon: mkIcon('#4ade80', 14) }).addTo(map);
+  endMarker = L.marker(ll[ll.length-1], { icon: mkIcon('#e94560', 14) }).addTo(map);
+
+  map.fitBounds(trackLayer.getBounds(), { padding: [30, 30] });
+}
+
+// ── Update position markers on map ──
+function updatePosMarkers(uLat, uLon) {
+  if (userMarker) map.removeLayer(userMarker);
+  if (nearestMarker) map.removeLayer(nearestMarker);
+  if (projLine) map.removeLayer(projLine);
+
+  const uIcon = L.divIcon({
+    html: `<div style="width:18px;height:18px;border-radius:50%;background:#38bdf8;border:3px solid #fff;box-shadow:0 0 10px #38bdf8;"></div>`,
+    iconSize: [18, 18], iconAnchor: [9, 9]
+  });
+  userMarker = L.marker([uLat, uLon], { icon: uIcon }).addTo(map);
+
+  if (nearestIdx !== null) {
+    const np = points[nearestIdx];
+    const nIcon = L.divIcon({
+      html: `<div style="width:12px;height:12px;border-radius:50%;background:#fbbf24;border:2px solid #fff;"></div>`,
+      iconSize: [12, 12], iconAnchor: [6, 6]
+    });
+    nearestMarker = L.marker([np.lat, np.lon], { icon: nIcon }).addTo(map);
+    projLine = L.polyline([[uLat, uLon], [np.lat, np.lon]], {
+      color: '#fbbf24', weight: 2, dashArray: '6,6', opacity: 0.8
+    }).addTo(map);
+  }
+}
+
+// ── Elevation profile SVG ──
+function renderProfile() {
+  const container = document.getElementById('profileSvg');
+  const w = container.clientWidth || 350;
+  const h = 200;
+  const pad = { top: 20, right: 15, bottom: 35, left: 48 };
+  const iw = w - pad.left - pad.right;
+  const ih = h - pad.top - pad.bottom;
+
+  if (points.length < 2) return;
+
+  const maxDist = points[points.length - 1].dist;
+  const eles = points.map(p => p.ele);
+  const minEle = Math.min(...eles) - 20;
+  const maxEle = Math.max(...eles) + 20;
+  const eleRange = maxEle - minEle || 1;
+
+  const x = d => pad.left + (d / maxDist) * iw;
+  const y = e => pad.top + ih - ((e - minEle) / eleRange) * ih;
+
+  let pathD = points.map((p, i) =>
+    `${i === 0 ? 'M' : 'L'}${x(p.dist).toFixed(1)},${y(p.ele).toFixed(1)}`
+  ).join(' ');
+
+  const areaD = pathD + ` L${x(maxDist).toFixed(1)},${(pad.top + ih)} L${pad.left},${(pad.top + ih)} Z`;
+
+  // Ticks
+  const distStep = maxDist > 50000 ? 10000 : maxDist > 20000 ? 5000 : maxDist > 5000 ? 2000 : 1000;
+  const eleStep = eleRange > 2000 ? 500 : eleRange > 800 ? 200 : eleRange > 300 ? 100 : 50;
+
+  let gridLines = '';
+  for (let d = 0; d <= maxDist; d += distStep) {
+    gridLines += `<line x1="${x(d)}" y1="${pad.top}" x2="${x(d)}" y2="${pad.top+ih}" stroke="#1e3a5f" stroke-width="0.5"/>`;
+    gridLines += `<text x="${x(d)}" y="${h-5}" fill="#8892a4" font-size="9" text-anchor="middle">${(d/1000).toFixed(d>=10000?0:1)} km</text>`;
+  }
+  for (let e = Math.ceil(minEle/eleStep)*eleStep; e <= maxEle; e += eleStep) {
+    gridLines += `<line x1="${pad.left}" y1="${y(e)}" x2="${pad.left+iw}" y2="${y(e)}" stroke="#1e3a5f" stroke-width="0.5"/>`;
+    gridLines += `<text x="${pad.left-5}" y="${y(e)+3}" fill="#8892a4" font-size="9" text-anchor="end">${e}m</text>`;
+  }
+
+  let markerSvg = '';
+  if (nearestIdx !== null && points[nearestIdx]) {
+    const nx = x(points[nearestIdx].dist);
+    const ny = y(points[nearestIdx].ele);
+    markerSvg = `
+      <line x1="${nx}" y1="${pad.top}" x2="${nx}" y2="${pad.top+ih}" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="4,3"/>
+      <circle cx="${nx}" cy="${ny}" r="5" fill="#fbbf24" stroke="#fff" stroke-width="1.5"/>`;
+  }
+
+  container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="eleFill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#e94560" stop-opacity="0.4"/>
+        <stop offset="100%" stop-color="#e94560" stop-opacity="0.05"/>
+      </linearGradient>
+    </defs>
+    ${gridLines}
+    <path d="${areaD}" fill="url(#eleFill)"/>
+    <path d="${pathD}" fill="none" stroke="#e94560" stroke-width="2"/>
+    ${markerSvg}
+  </svg>`;
+}
+
+// ── File load ──
+document.getElementById('fileInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  document.getElementById('fileText').innerHTML = `<span class="loaded">📄 ${file.name}</span>`;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    points = parseGPX(ev.target.result);
+    nearestIdx = null;
+    profileVisible = false;
+
+    if (points.length < 2) return;
+
+    // Show UI
+    document.getElementById('emptyState').classList.add('hidden');
+    document.getElementById('mapWrap').classList.add('visible');
+    document.getElementById('actions').classList.remove('hidden');
+    document.getElementById('posCard').classList.remove('visible');
+    document.getElementById('profileWrap').classList.remove('visible');
+    document.getElementById('btnProfile').classList.remove('active');
+    document.getElementById('btnProfile').textContent = 'Profilo altimetrico';
+
+    // Map
+    initMap();
+    drawTrack();
+    setTimeout(() => map.invalidateSize(), 100);
+
+    // Total stats
+    const total = elevStats(points, 0, points.length - 1);
+    const eles = points.map(p => p.ele);
+    const statsEl = document.getElementById('totalStats');
+    statsEl.style.display = 'flex';
+    statsEl.innerHTML =
+      statHTML('Distanza', fmtKm(points[points.length-1].dist), 'km') +
+      statHTML('D+', total.gain, 'm', '#4ade80') +
+      statHTML('D−', total.loss, 'm', '#e94560') +
+      statHTML('Min', Math.round(Math.min(...eles)), 'm') +
+      statHTML('Max', Math.round(Math.max(...eles)), 'm');
+  };
+  reader.readAsText(file);
+});
+
+// ── Toggle profile ──
+function toggleProfile() {
+  profileVisible = !profileVisible;
+  const wrap = document.getElementById('profileWrap');
+  const btn = document.getElementById('btnProfile');
+  if (profileVisible) {
+    wrap.classList.add('visible');
+    btn.classList.add('active');
+    btn.textContent = 'Nascondi profilo';
+    renderProfile();
+  } else {
+    wrap.classList.remove('visible');
+    btn.classList.remove('active');
+    btn.textContent = 'Profilo altimetrico';
+  }
+}
+
+// ── Locate ──
+function locate() {
+  if (!navigator.geolocation) {
+    showError('Geolocalizzazione non supportata dal browser');
+    return;
+  }
+  const btn = document.getElementById('btnLocate');
+  btn.disabled = true;
+  btn.textContent = 'Localizzazione...';
+  hideError();
+
+  navigator.geolocation.getCurrentPosition(
+    function(pos) {
+      btn.disabled = false;
+      btn.textContent = '📍 Dove sono?';
+
+      const uLat = pos.coords.latitude;
+      const uLon = pos.coords.longitude;
+      const nearest = findNearest(points, uLat, uLon);
+      nearestIdx = nearest.index;
+
+      // Map markers
+      updatePosMarkers(uLat, uLon);
+
+      // Off-track indicator
+      const offEl = document.getElementById('offTrack');
+      offEl.textContent = `(${nearest.distance}m dal tracciato)`;
+      offEl.className = 'off-track ' + (nearest.distance > 100 ? 'far' : 'close');
+
+      // Position stats
+      const done = elevStats(points, 0, nearestIdx);
+      const remaining = elevStats(points, nearestIdx, points.length - 1);
+      const posStatsEl = document.getElementById('posStats');
+      posStatsEl.innerHTML =
+        statHTML('Percorsi', fmtKm(points[nearestIdx].dist), 'km', '#38bdf8') +
+        statHTML('Mancanti', fmtKm(points[points.length-1].dist - points[nearestIdx].dist), 'km') +
+        statHTML('Quota', Math.round(points[nearestIdx].ele), 'm') +
+        statHTML('D+ fatto', done.gain, 'm', '#4ade80') +
+        statHTML('D+ restante', remaining.gain, 'm', '#fbbf24') +
+        statHTML('D− fatto', done.loss, 'm', '#e94560') +
+        statHTML('D− restante', remaining.loss, 'm', '#fbbf24');
+
+      document.getElementById('posCard').classList.add('visible');
+
+      // Re-render profile if visible
+      if (profileVisible) renderProfile();
+    },
+    function(err) {
+      btn.disabled = false;
+      btn.textContent = '📍 Dove sono?';
+      const msgs = {
+        1: 'Permesso negato. Abilita la geolocalizzazione.',
+        2: 'Posizione non disponibile.',
+        3: 'Timeout geolocalizzazione.'
+      };
+      showError(msgs[err.code] || 'Errore geolocalizzazione.');
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+  );
+}
+
+function showError(msg) {
+  const el = document.getElementById('geoError');
+  el.textContent = msg;
+  el.classList.add('visible');
+}
+function hideError() {
+  document.getElementById('geoError').classList.remove('visible');
+}
+</script>
+</body>
+</html>
